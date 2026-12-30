@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Powerline Runner 3D · Fairfax Drive (Google Photorealistic 3D Tiles)</title>
+  <script>
+    window.CESIUM_BASE_URL = 'https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/';
+  </script>
+  <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
+  <link href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Top HUD Bar */
+    .topbar {
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(11, 17, 32, 0.92);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+    }
+    .group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .seg {
+      display: inline-flex;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    .seg button, .seg a {
+      border: 0;
+      background: transparent;
+      color: #94a3b8;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+    }
+    .seg button.active, .seg a.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .seg button:hover:not(.active), .seg a:hover:not(.active) {
+      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .btn {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.85);
+      color: #f8fafc;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+    .btn-primary:hover { background: #1d4ed8; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+    /* Viewport */
+    #viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+      background: #0f172a;
+    }
+    #cesiumContainer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #hudCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+    }
+    /* Required Google Photorealistic 3D Tiles Credits Bar */
+    #cesium-credits {
+      position: absolute;
+      bottom: 6px;
+      left: 10px;
+      z-index: 18;
+      max-width: 72%;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.85);
+      background: rgba(10, 14, 24, 0.58);
+      padding: 2px 7px;
+      border-radius: 5px;
+      pointer-events: auto;
+    }
+    #cesium-credits a { color: #93c5fd; }
+
+    /* Floating GPS chips */
+    .gps-chip {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(9, 13, 22, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .dot-live {
+      width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+    #poi-toast {
+      position: absolute;
+      top: 50px;
+      left: 12px;
+      z-index: 15;
+      padding: 5px 11px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(253, 224, 71, 0.4);
+      color: #fde047;
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+
+    /* Height calibration mini widget */
+    .cal-box {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 16;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: rgba(9, 13, 22, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(6px);
+      font-size: 11px;
+    }
+    .cal-box input[type="range"] { width: 72px; accent-color: #3b82f6; }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(9, 13, 22, 0.72);
+      backdrop-filter: blur(5px);
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      width: 100%;
+      max-width: 470px;
+      background: #111827;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .card h1 { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+    .card p { font-size: 13px; color: #cbd5e1; line-height: 1.55; }
+    .steps {
+      margin: 12px 0;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 12px;
+      color: #e2e8f0;
+      line-height: 1.65;
+    }
+    .steps code {
+      background: rgba(15, 23, 42, 0.9);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #93c5fd;
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .input-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: #0b1120;
+      color: #fff;
+      font-size: 13px;
+      outline: none;
+    }
+    .input-row input:focus { border-color: #3b82f6; }
+    .err-msg {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #fca5a5;
+      min-height: 16px;
+    }
+    .divider {
+      margin: 14px 0;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    /* Bottom scrubber & touch controls */
+    .bottombar {
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 7px 12px 9px;
+      background: rgba(11, 17, 32, 0.94);
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    #scrubber {
+      position: relative;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      cursor: pointer;
+      overflow: hidden;
+    }
+    #scrubber-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: rgba(59, 130, 246, 0.35);
+      width: 0%;
+      pointer-events: none;
+    }
+    #scrubber-car {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      transform: translate(-50%, -50%);
+      width: 11px; height: 11px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #fff;
+      pointer-events: none;
+    }
+    .pin-btn {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border: 0;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-family: ui-monospace, monospace;
+      color: #e2e8f0;
+      font-size: 11px;
+    }
+    @media (max-width: 640px) {
+      .hide-sm { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Top HUD -->
+    <div class="topbar">
+      <div class="group">
+        <div class="seg" role="navigation" aria-label="맵 모드">
+          <a href="./index.html" class="active">🇺🇸 Fairfax Dr (Google 실사 3D)</a>
+          <a href="./osm3d.html">🇰🇷 백제대로 / 🇺🇸 OSM 3D</a>
+        </div>
+
+        <div class="seg" role="group" aria-label="3D 시점">
+          <button type="button" data-cam="street" class="cam-btn active">대각 3D</button>
+          <button type="button" data-cam="window" class="cam-btn">차창 3D</button>
+          <button type="button" data-cam="chase" class="cam-btn">추적 3D</button>
+        </div>
+
+        <span class="mono" id="hud-dist" style="font-weight:700;">0 m / 2.2 km</span>
+        <span class="mono hide-sm" id="hud-speed" style="color:#94a3b8;">68 km/h</span>
+      </div>
+
+      <div class="group">
+        <button type="button" id="btn-key" class="btn" title="Google Maps API 키 설정">🔑 API 키</button>
+        <button type="button" id="btn-sound" class="btn" title="효과음">🔊</button>
+      </div>
+    </div>
+
+    <!-- Main 3D Photorealistic Viewport -->
+    <div id="viewport">
+      <div id="cesiumContainer"></div>
+      <canvas id="hudCanvas"></canvas>
+      <div id="cesium-credits"></div>
+
+      <div class="gps-chip">
+        <span class="dot-live"></span>
+        <span id="gps-next">Fairfax Drive · Arlington, VA</span>
+      </div>
+      <div id="poi-toast">🚇 Ballston–MU</div>
+
+      <!-- Elevation Auto-Calibrate & Fine Tune -->
+      <div class="cal-box" title="실사 3D 타일 지표 높이에 맞춰 전봇대/버스 높이를 자동 보정합니다">
+        <button type="button" id="btn-autocal" class="btn" style="padding:2px 7px;font-size:11px;">지표 자동보정</button>
+        <input id="alt-slider" type="range" min="-12" max="12" step="0.5" value="0" />
+        <span class="mono" id="alt-readout">0.0m</span>
+      </div>
+
+      <!-- API Key Setup Modal -->
+      <div id="overlay-key" class="overlay">
+        <div class="card">
+          <h1>🇺🇸 Fairfax Drive · Google 실사 3D 로드뷰</h1>
+          <p>
+            <strong>Google Maps Photorealistic 3D Tiles</strong>로 알링턴(Ballston → Virginia Square → Clarendon) 실제 3D 스캔 도로 위를 <strong>대각 3D</strong> 시점으로 달립니다.
+          </p>
+          <div class="steps">
+            1. <a href="https://console.cloud.google.com/google/maps-apis/api-list" target="_blank" rel="noopener" style="color:#60a5fa;">Google Cloud Console</a>에서 <code>Map Tiles API</code> 활성화<br/>
+            2. <code>사용자 인증 정보</code> → API 키 생성 (브라우저에서만 직접 호출되며 서버로 전송되지 않습니다)<br/>
+            3. 아래에 키를 입력하면 실사 3D 타일이 즉시 로드됩니다.
+          </div>
+          <div class="input-row">
+            <input id="input-key" type="password" placeholder="AIzaSy... (Google Maps Platform API Key)" autocomplete="off" />
+            <button type="button" id="btn-load-key" class="btn btn-primary">실사 3D 시작</button>
+          </div>
+          <div id="key-err" class="err-msg"></div>
+          <div class="divider"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12px;color:#94a3b8;">아직 API 키가 없으신가요?</span>
+            <a href="./osm3d.html" class="btn" style="text-decoration:none;">키 없이 OSM 3D 플레이 (전주 백제대로 포함) →</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ready Start Overlay -->
+      <div id="overlay-start" class="overlay hidden" style="background: rgba(9, 13, 22, 0.42);">
+        <div class="card" style="text-align:center;max-width:400px;">
+          <h1>Fairfax Drive · 대각 3D 실사 로드뷰</h1>
+          <p style="margin-top:6px;">
+            실제 교차로에서 전선이 끊기면 2단 점프하거나<br/>
+            아래를 지나는 <strong>Arlington ART 버스 / 트럭</strong> 지붕으로 환승하세요!
+          </p>
+          <button type="button" id="btn-start" class="btn btn-primary" style="margin-top:14px;padding:9px 20px;font-size:13px;">
+            출발하기 (Space / 탭)
+          </button>
+        </div>
+      </div>
+
+      <!-- Game Over / Complete Overlay -->
+      <div id="overlay-over" class="overlay hidden">
+        <div class="card" style="text-align:center;max-width:400px;">
+          <h1 id="over-reason" style="color:#fca5a5;">전선에서 떨어졌습니다!</h1>
+          <p id="over-loc" style="margin-top:4px;font-size:12px;color:#94a3b8;"></p>
+          <div class="mono" style="margin:12px 0;display:flex;justify-content:center;gap:20px;font-size:13px;">
+            <span>주행 <strong id="over-dist">0 m</strong></span>
+            <span>최고 <strong id="over-best">0 m</strong></span>
+          </div>
+          <div style="display:flex;justify-content:center;gap:8px;margin-top:12px;">
+            <button type="button" id="btn-retry-here" class="btn">이 구간부터 재도전</button>
+            <button type="button" id="btn-restart" class="btn btn-primary">처음부터 (Space / R)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Landmark Timeline & Touch Controls -->
+    <div class="bottombar">
+      <div id="scrubber" title="원하는 교차로/메트로역 클릭 시 즉시 3D 이동">
+        <div id="scrubber-fill"></div>
+        <div id="scrubber-pins"></div>
+        <div id="scrubber-car"></div>
+      </div>
+      <div class="controls-row">
+        <div class="hide-sm">
+          <span class="kbd">Space</span> / <span class="kbd">↑</span> 2단 점프 ·
+          <span class="kbd">↓</span> 아래 전선 하강 ·
+          <span class="kbd">C</span> 3D 시점 전환 (대각 / 차창 / 추적)
+        </div>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button type="button" id="btn-drop" class="btn" style="padding:6px 14px;">↓ 하강</button>
+          <button type="button" id="btn-jump" class="btn btn-primary" style="padding:6px 18px;">↑ 점프</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const hudCanvas = document.getElementById('hudCanvas');
+      const hctx = hudCanvas.getContext('2d');
+      const viewport = document.getElementById('viewport');
+
+      const hudDist = document.getElementById('hud-dist');
+      const hudSpeed = document.getElementById('hud-speed');
+      const gpsNext = document.getElementById('gps-next');
+      const poiToast = document.getElementById('poi-toast');
+
+      const overlayKey = document.getElementById('overlay-key');
+      const overlayStart = document.getElementById('overlay-start');
+      const overlayOver = document.getElementById('overlay-over');
+      const inputKey = document.getElementById('input-key');
+      const keyErr = document.getElementById('key-err');
+      const overReason = document.getElementById('over-reason');
+      const overLoc = document.getElementById('over-loc');
+      const overDist = document.getElementById('over-dist');
+      const overBest = document.getElementById('over-best');
+
+      const btnLoadKey = document.getElementById('btn-load-key');
+      const btnKey = document.getElementById('btn-key');
+      const btnStart = document.getElementById('btn-start');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnRetryHere = document.getElementById('btn-retry-here');
+      const btnJump = document.getElementById('btn-jump');
+      const btnDrop = document.getElementById('btn-drop');
+      const btnSound = document.getElementById('btn-sound');
+      const btnAutocal = document.getElementById('btn-autocal');
+      const altSlider = document.getElementById('alt-slider');
+      const altReadout = document.getElementById('alt-readout');
+
+      const scrubber = document.getElementById('scrubber');
+      const scrubberFill = document.getElementById('scrubber-fill');
+      const scrubberPins = document.getElementById('scrubber-pins');
+      const scrubberCar = document.getElementById('scrubber-car');
+      const camBtns = document.querySelectorAll('.cam-btn');
+
+      // --- Audio ---
+      let soundOn = true;
+      let audioCtx = null;
+      function initAudio() {
+        if (!soundOn) return;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      }
+      function playTone(type) {
+        if (!soundOn || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'jump') {
+          osc.type = 'sine'; osc.frequency.setValueAtTime(260, now); osc.frequency.exponentialRampToValueAtTime(560, now + 0.11);
+          gain.gain.setValueAtTime(0.07, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now); osc.stop(now + 0.12);
+        } else if (type === 'double') {
+          osc.type = 'triangle'; osc.frequency.setValueAtTime(420, now); osc.frequency.exponentialRampToValueAtTime(790, now + 0.12);
+          gain.gain.setValueAtTime(0.07, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          osc.start(now); osc.stop(now + 0.13);
+        } else if (type === 'land') {
+          osc.type = 'sine'; osc.frequency.setValueAtTime(145, now); osc.frequency.exponentialRampToValueAtTime(85, now + 0.08);
+          gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.start(now); osc.stop(now + 0.09);
+        } else if (type === 'bonus') {
+          osc.type = 'sine'; osc.frequency.setValueAtTime(660, now); osc.frequency.setValueAtTime(880, now + 0.06);
+          gain.gain.setValueAtTime(0.06, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.start(now); osc.stop(now + 0.16);
+        } else if (type === 'win') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523, now); osc.frequency.setValueAtTime(659, now + 0.1);
+          osc.frequency.setValueAtTime(784, now + 0.2); osc.frequency.setValueAtTime(1046, now + 0.3);
+          gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+          osc.start(now); osc.stop(now + 0.5);
+        } else if (type === 'over') {
+          osc.type = 'sawtooth'; osc.frequency.setValueAtTime(220, now); osc.frequency.exponentialRampToValueAtTime(65, now + 0.34);
+          gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.start(now); osc.stop(now + 0.35);
+        }
+      }
+
+      // --- Game Constants & State ---
+      const TOP_WIRE_Y = 8.6;
+      const BOT_WIRE_Y = 5.5;
+      const GRAVITY = 28.0;
+      const JUMP_VEL = 11.5;
+      const DOUBLE_JUMP_VEL = 10.5;
+      const POLE_OFFSET_RIGHT = 8.8; // meters right of road centerline (curbside!)
+
+      let route = null;
+      let viewer = null;
+      let googleTileset = null;
+      let polePrimitive = null;
+      let wireCollection = null;
+      let vehicleEntities = [];
+      let birdEntities = [];
+      let runnerParts = {};
+      let scarfLine = null;
+      let dropRingEntity = null;
+
+      // Default camera = Diagonal 3D ('street')!
+      let camMode = 'street';
+      let state = 'waiting_key'; // 'waiting_key' | 'ready' | 'playing' | 'over' | 'win'
+      let sMeters = 0;
+      let runStartS = 0;
+      let speedMps = 19.0;
+      let bonusMeters = 0;
+      let altOffset = 0.0;
+      let autoCalibrated = false;
+      let timeSec = 0;
+      let lastTs = performance.now();
+      let lastToastPoi = '';
+      let toastTimer = 0;
+
+      let spans = [];
+      let vehicles = [];
+      let popups = [];
+
+      const runner = {
+        y: TOP_WIRE_Y,
+        vy: 0,
+        onGround: true,
+        groundType: 'top',
+        jumpsLeft: 2,
+        coyoteTimer: 0,
+        jumpBuffer: 0,
+        dropThroughTimer: 0,
+        runPhase: 0,
+        scarfHist: []
+      };
+
+      let smoothEye = null;
+      let smoothTgt = null;
+      let camSnap = true;
+
+      let W = 800, H = 500, dpr = 1;
+      function resizeHud() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const r = viewport.getBoundingClientRect();
+        W = Math.max(260, Math.floor(r.width));
+        H = Math.max(240, Math.floor(r.height));
+        hudCanvas.width = Math.floor(W * dpr);
+        hudCanvas.height = Math.floor(H * dpr);
+        hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      new ResizeObserver(resizeHud).observe(viewport);
+      resizeHud();
+
+      function getBest() {
+        try { return Number(localStorage.getItem('plr_g3d_fairfax_best') || 0) || 0; } catch (_) { return 0; }
+      }
+      function saveBest(v) {
+        if (v > getBest()) {
+          try { localStorage.setItem('plr_g3d_fairfax_best', String(Math.floor(v))); } catch (_) {}
+        }
+      }
+      function hashNum(n) {
+        const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+        return x - Math.floor(x);
+      }
+
+      // --- Geographic Route Sampling (WGS84 Lat/Lon + Ellipsoidal Height) ---
+      function sampleRouteAt(s) {
+        const path = route.path; // [x, y, s, lat, lon, ellipAlt]
+        let lo = 0;
+        if (s <= path[0][2]) lo = 0;
+        else if (s >= path[path.length - 1][2]) lo = path.length - 2;
+        else {
+          let hi = path.length - 2;
+          while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            if (path[mid][2] <= s) lo = mid; else hi = mid - 1;
+          }
+        }
+        const a = path[lo], b = path[lo + 1];
+        const segS = Math.max(1e-4, b[2] - a[2]);
+        const t = Math.max(0, Math.min(1, (s - a[2]) / segS));
+        const lat = a[3] + (b[3] - a[3]) * t;
+        const lon = a[4] + (b[4] - a[4]) * t;
+        const ellip = a[5] + (b[5] - a[5]) * t;
+
+        // Smooth tangent in local ENU (East, North)
+        const pPrev = path[Math.max(0, lo - 1)];
+        const pNext = path[Math.min(path.length - 1, lo + 2)];
+        const de = pNext[0] - pPrev[0];
+        const dn = pNext[1] - pPrev[1];
+        const dlen = Math.hypot(de, dn) || 1;
+        const fEast = de / dlen;
+        const fNorth = dn / dlen;
+        // Right vector in ENU: (fNorth, -fEast)
+        const rEast = fNorth;
+        const rNorth = -fEast;
+        const heading = Math.atan2(fEast, fNorth); // radians CW from North
+
+        return { lat, lon, ellip, fEast, fNorth, rEast, rNorth, heading };
+      }
+
+      function toCartesian(s, rightMeters, upMeters) {
+        const pt = sampleRouteAt(s);
+        const dEast = pt.rEast * rightMeters;
+        const dNorth = pt.rNorth * rightMeters;
+        const cosLat = Math.cos(pt.lat * Math.PI / 180);
+        const lat = pt.lat + dNorth / 111320.0;
+        const lon = pt.lon + dEast / (111320.0 * cosLat);
+        const alt = pt.ellip + altOffset + upMeters;
+        return Cesium.Cartesian3.fromDegrees(lon, lat, alt);
+      }
+
+      function wireYAt(span, lane, sVal) {
+        const baseY = lane === 'top' ? TOP_WIRE_Y : BOT_WIRE_Y;
+        const t = Math.max(0, Math.min(1, (sVal - span.s1) / Math.max(1, span.len)));
+        const sag = (lane === 'top' ? 1.15 : 1.30) * (4 * t * (1 - t));
+        const bounce = (lane === 'top' ? span.topBounce : span.botBounce) * Math.sin(t * Math.PI);
+        return baseY - sag - bounce;
+      }
+
+      // --- Build Spans & Vehicles from Real Fairfax Drive Intersections ---
+      function buildSpans() {
+        spans = [];
+        vehicles = [];
+        const total = route.totalLen;
+        const majorInter = route.intersections.filter(it => it[2] === 1 || it[3] === 1);
+        const minorInter = route.intersections.filter(it => it[2] === 0 && it[3] === 0);
+
+        const poles = [-24];
+        let cur = 0;
+        while (cur < total + 65) {
+          const nextMaj = majorInter.find(it => it[0] > cur + 6 && it[0] <= cur + 34);
+          if (nextMaj) {
+            const gapHalf = 9.0;
+            const bS = Math.max(cur + 8, nextMaj[0] - gapHalf);
+            const aS = nextMaj[0] + gapHalf;
+            if (bS > poles[poles.length - 1] + 4) poles.push(bS);
+            poles.push(aS);
+            cur = aS;
+          } else {
+            cur += 25;
+            poles.push(cur);
+          }
+        }
+
+        for (let i = 0; i < poles.length - 1; i++) {
+          const s1 = poles[i], s2 = poles[i + 1];
+          const mid = (s1 + s2) * 0.5;
+          const len = s2 - s1;
+          const inter = majorInter.find(it => it[0] >= s1 - 2 && it[0] <= s2 + 2);
+          const minor = minorInter.find(it => it[0] >= s1 && it[0] <= s2);
+
+          let topExists = true, botExists = true, hasTransformer = false, bird = null;
+          const r = hashNum(i + 73);
+          const safeZone = s1 < 60;
+
+          if (inter && !safeZone) {
+            topExists = false;
+            botExists = false;
+            const isBus = r < 0.6;
+            vehicles.push({
+              s: mid - (isBus ? 5.2 : 4.2),
+              initS: mid - (isBus ? 5.2 : 4.2),
+              len: isBus ? 10.8 : 8.4,
+              w: 2.7,
+              h: isBus ? 3.8 : 3.5,
+              relSpeed: -1.4 - r * 1.6,
+              kind: isBus ? 'bus' : 'truck',
+              landed: false
+            });
+          } else if (!safeZone) {
+            if (r < 0.24) { topExists = false; botExists = true; }
+            else if (r < 0.48) { topExists = true; botExists = false; }
+            if (botExists && hashNum(i * 3.1) < 0.26) hasTransformer = true;
+            if ((topExists || botExists) && hashNum(i * 5.7) < 0.30) {
+              const lane = topExists && botExists ? (hashNum(i * 9.3) < 0.5 ? 'top' : 'bot') : (topExists ? 'top' : 'bot');
+              bird = { lane, t: 0.35 + hashNum(i * 2.3) * 0.35, cleared: false };
+            }
+          }
+
+          spans.push({
+            s1, s2, len,
+            topExists, botExists,
+            topBounce: 0, topBounceV: 0,
+            botBounce: 0, botBounceV: 0,
+            hasTransformer, transformerCleared: false,
+            bird, inter: inter || null, minor: minor || null
+          });
+        }
+      }
+
+      // --- Build Batched 3D Poles & Crossarms Primitive in CesiumJS ---
+      function rebuildStaticPoles() {
+        if (!viewer) return;
+        if (polePrimitive) {
+          viewer.scene.primitives.remove(polePrimitive);
+          polePrimitive = null;
+        }
+        const instances = [];
+        const poleColor = Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#334155'));
+        const armColor = Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#1e293b'));
+        const transColor = Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#eab308'));
+
+        for (let i = 0; i < spans.length; i++) {
+          const sp = spans[i];
+          const pt = sampleRouteAt(sp.s2);
+          const basePos = toCartesian(sp.s2, POLE_OFFSET_RIGHT, (TOP_WIRE_Y + 1.0) * 0.5);
+          const enu = Cesium.Transforms.eastNorthUpToFixedFrame(basePos);
+
+          // Main vertical pole
+          instances.push(new Cesium.GeometryInstance({
+            geometry: new Cesium.CylinderGeometry({
+              length: TOP_WIRE_Y + 2.4,
+              topRadius: 0.18,
+              bottomRadius: 0.24,
+              slices: 8
+            }),
+            modelMatrix: enu,
+            attributes: { color: poleColor }
+          }));
+
+          // Crossarms perpendicular to road heading
+          const rotZ = Cesium.Matrix3.fromRotationZ(-pt.heading);
+          const armRot = Cesium.Matrix4.fromRotationTranslation(rotZ, new Cesium.Cartesian3(0, 0, 0));
+
+          for (const wy of [TOP_WIRE_Y, BOT_WIRE_Y]) {
+            const armPos = toCartesian(sp.s2, POLE_OFFSET_RIGHT, wy);
+            const armEnu = Cesium.Transforms.eastNorthUpToFixedFrame(armPos);
+            const mat = Cesium.Matrix4.multiply(armEnu, armRot, new Cesium.Matrix4());
+            instances.push(new Cesium.GeometryInstance({
+              geometry: Cesium.BoxGeometry.fromDimensions({
+                dimensions: new Cesium.Cartesian3(2.4, 0.24, 0.22)
+              }),
+              modelMatrix: mat,
+              attributes: { color: armColor }
+            }));
+          }
+
+          // Transformer hazard box
+          if (sp.hasTransformer) {
+            const tPos = toCartesian(sp.s2 - 0.9, POLE_OFFSET_RIGHT, BOT_WIRE_Y + 0.25);
+            const tEnu = Cesium.Transforms.eastNorthUpToFixedFrame(tPos);
+            const mat = Cesium.Matrix4.multiply(tEnu, armRot, new Cesium.Matrix4());
+            instances.push(new Cesium.GeometryInstance({
+              geometry: Cesium.BoxGeometry.fromDimensions({
+                dimensions: new Cesium.Cartesian3(0.95, 0.95, 1.35)
+              }),
+              modelMatrix: mat,
+              attributes: { color: transColor }
+            }));
+          }
+        }
+
+        polePrimitive = viewer.scene.primitives.add(new Cesium.Primitive({
+          geometryInstances: instances,
+          appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, flat: false }),
+          asynchronous: false
+        }));
+      }
+
+      // --- Build Dynamic Cesium Entities (Runner, Scarf, Ring, Buses/Trucks, Birds) ---
+      function initDynamicEntities() {
+        viewer.entities.removeAll();
+        if (wireCollection) viewer.scene.primitives.remove(wireCollection);
+        wireCollection = viewer.scene.primitives.add(new Cesium.PolylineCollection());
+
+        // Runner Parts (crisp high-contrast silhouette!)
+        const dark = Cesium.Color.fromCssColorString('#090d16');
+        const neon = Cesium.Color.fromCssColorString('#38bdf8');
+        runnerParts.head = viewer.entities.add({
+          position: toCartesian(0, POLE_OFFSET_RIGHT, TOP_WIRE_Y + 1.6),
+          ellipsoid: { radii: new Cesium.Cartesian3(0.28, 0.28, 0.28), material: dark, outline: true, outlineColor: Cesium.Color.WHITE }
+        });
+        runnerParts.torso = viewer.entities.add({
+          position: toCartesian(0, POLE_OFFSET_RIGHT, TOP_WIRE_Y + 1.0),
+          box: { dimensions: new Cesium.Cartesian3(0.45, 0.36, 0.72), material: dark, outline: true, outlineColor: neon }
+        });
+        runnerParts.legL = viewer.entities.add({
+          position: toCartesian(0, POLE_OFFSET_RIGHT, TOP_WIRE_Y + 0.35),
+          box: { dimensions: new Cesium.Cartesian3(0.20, 0.22, 0.68), material: dark }
+        });
+        runnerParts.legR = viewer.entities.add({
+          position: toCartesian(0, POLE_OFFSET_RIGHT, TOP_WIRE_Y + 0.35),
+          box: { dimensions: new Cesium.Cartesian3(0.20, 0.22, 0.68), material: dark }
+        });
+
+        // Landing indicator disc directly below runner
+        dropRingEntity = viewer.entities.add({
+          position: toCartesian(0, POLE_OFFSET_RIGHT, TOP_WIRE_Y),
+          cylinder: {
+            length: 0.08,
+            topRadius: 0.75,
+            bottomRadius: 0.75,
+            material: Cesium.Color.CYAN.withAlpha(0.75)
+          }
+        });
+
+        // Vehicles (Arlington ART Green Buses & Trucks!)
+        vehicleEntities = vehicles.map(v => {
+          const isBus = v.kind === 'bus';
+          return {
+            v,
+            body: viewer.entities.add({
+              position: toCartesian(v.s + v.len * 0.5, POLE_OFFSET_RIGHT - 0.5, v.h * 0.5),
+              box: {
+                dimensions: new Cesium.Cartesian3(v.w, v.len, v.h),
+                material: isBus ? Cesium.Color.fromCssColorString('#15803d') : Cesium.Color.fromCssColorString('#312e81'),
+                outline: true,
+                outlineColor: Cesium.Color.WHITE
+              }
+            }),
+            roof: viewer.entities.add({
+              position: toCartesian(v.s + v.len * 0.5, POLE_OFFSET_RIGHT - 0.5, v.h + 0.08),
+              box: {
+                dimensions: new Cesium.Cartesian3(v.w * 0.92, v.len * 0.95, 0.14),
+                material: isBus ? Cesium.Color.fromCssColorString('#f8fafc') : Cesium.Color.fromCssColorString('#a5b4fc')
+              }
+            })
+          };
+        });
+
+        // Birds on wires
+        birdEntities = [];
+        for (const sp of spans) {
+          if (!sp.bird) continue;
+          const bs = sp.s1 + sp.len * sp.bird.t;
+          const ent = viewer.entities.add({
+            position: toCartesian(bs, POLE_OFFSET_RIGHT, wireYAt(sp, sp.bird.lane, bs) + 0.35),
+            ellipsoid: {
+              radii: new Cesium.Cartesian3(0.32, 0.45, 0.28),
+              material: Cesium.Color.fromCssColorString('#111827'),
+              outline: true,
+              outlineColor: Cesium.Color.fromCssColorString('#f59e0b')
+            }
+          });
+          birdEntities.push({ sp, bs, ent });
+        }
+      }
+
+      // --- Auto-Sample Loaded Google Photorealistic 3D Tiles Height ---
+      function autoCalibrateElevation(silent = false) {
+        if (!viewer || !googleTileset) return false;
+        const pt = sampleRouteAt(sMeters + 4);
+        const samples = [];
+        // Sample road centerline at 3 nearby points to avoid hitting cars/trees
+        for (const ds of [-4, 4, 14]) {
+          const p = sampleRouteAt(Math.min(route.totalLen - 1, Math.max(0, sMeters + ds)));
+          const carto = Cesium.Cartographic.fromDegrees(p.lon, p.lat);
+          const h = viewer.scene.sampleHeight(carto);
+          if (typeof h === 'number' && !Number.isNaN(h) && Math.abs(h - p.ellip) < 18) {
+            samples.push(h - p.ellip);
+          }
+        }
+        if (samples.length > 0) {
+          samples.sort((a, b) => a - b);
+          const median = Math.round(samples[Math.floor(samples.length / 2)] * 2) / 2;
+          altOffset = Math.max(-12, Math.min(12, median));
+          altSlider.value = String(altOffset);
+          altReadout.textContent = (altOffset >= 0 ? '+' : '') + altOffset.toFixed(1) + 'm';
+          rebuildStaticPoles();
+          if (!silent) showPoiToast(`✅ 실사 3D 지표 보정 완료 (${altReadout.textContent})`);
+          return true;
+        }
+        if (!silent) showPoiToast('⏳ 3D 타일 로딩 중... 잠시 후 다시 눌러주세요');
+        return false;
+      }
+
+      // --- Initialize CesiumJS + Google Photorealistic 3D Tiles ---
+      async function loadGoogle3DTiles(apiKey) {
+        keyErr.textContent = '';
+        btnLoadKey.disabled = true;
+        btnLoadKey.textContent = '로딩 중...';
+        try {
+          // Quick preflight check of root.json so invalid keys report a clear message immediately
+          const rootUrl = `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(apiKey)}`;
+          const testResp = await fetch(rootUrl);
+          if (!testResp.ok) {
+            const errTxt = await testResp.text();
+            throw new Error(testResp.status === 403
+              ? 'API 키 권한 오류 (403): Google Cloud에서 "Map Tiles API" 활성화 및 결제 계정을 확인해 주세요.'
+              : `HTTP ${testResp.status}: ${errTxt.slice(0, 120)}`);
+          }
+
+          if (!viewer) {
+            Cesium.Ion.defaultAccessToken = undefined;
+            viewer = new Cesium.Viewer('cesiumContainer', {
+              globe: false,
+              baseLayer: false,
+              skyAtmosphere: new Cesium.SkyAtmosphere(),
+              geocoder: false,
+              homeButton: false,
+              sceneModePicker: false,
+              baseLayerPicker: false,
+              navigationHelpButton: false,
+              animation: false,
+              timeline: false,
+              fullscreenButton: false,
+              infoBox: false,
+              selectionIndicator: false,
+              creditContainer: 'cesium-credits',
+              msaaSamples: 4
+            });
+            viewer.scene.backgroundColor = Cesium.Color.fromCssColorString('#7dd3fc');
+            viewer.scene.fog.enabled = true;
+            viewer.scene.fog.density = 0.0007;
+            viewer.scene.screenSpaceCameraController.enableInputs = false;
+
+            viewer.scene.preUpdate.addEventListener(() => {
+              const now = performance.now();
+              const dt = Math.min(0.05, (now - lastTs) / 1000);
+              lastTs = now;
+              if (state !== 'waiting_key') {
+                updateGame(dt);
+                updateCesiumScene(dt);
+                drawHudOverlay();
+              }
+            });
+          }
+
+          if (googleTileset) {
+            viewer.scene.primitives.remove(googleTileset);
+            googleTileset = null;
+          }
+
+          googleTileset = await Cesium.Cesium3DTileset.fromUrl(rootUrl, {
+            showCreditsOnScreen: true,
+            maximumScreenSpaceError: 8
+          });
+          viewer.scene.primitives.add(googleTileset);
+
+          try { localStorage.setItem('plr_gmaps_key', apiKey); } catch (_) {}
+
+          buildSpans();
+          rebuildStaticPoles();
+          initDynamicEntities();
+          placeRunnerSafelyAt(0);
+          state = 'ready';
+          autoCalibrated = false;
+
+          overlayKey.classList.add('hidden');
+          overlayOver.classList.add('hidden');
+          overlayStart.classList.remove('hidden');
+
+          // Auto-calibrate elevation once tiles stream in (~2.5s)
+          setTimeout(() => { if (!autoCalibrated) autoCalibrated = autoCalibrateElevation(true); }, 2500);
+          setTimeout(() => { if (!autoCalibrated) autoCalibrated = autoCalibrateElevation(true); }, 5500);
+        } catch (err) {
+          keyErr.textContent = err.message || 'Google Photorealistic 3D Tiles 로드에 실패했습니다.';
+        } finally {
+          btnLoadKey.disabled = false;
+          btnLoadKey.textContent = '실사 3D 시작';
+        }
+      }
+
+      // --- Scrubber Milestones ---
+      function buildScrubber() {
+        scrubberPins.innerHTML = '';
+        const total = route.totalLen;
+        const marks = [];
+        for (const p of route.pois) {
+          if (marks.every(m => Math.abs(m.s - p[0]) > total * 0.12)) {
+            let nm = p[1]
+              .replace('North George Mason Drive', 'George Mason')
+              .replace('Virginia Tech Research Center - Arlington', 'N Glebe / VT')
+              .replace('GMU Arlington Campus Library', 'GMU Library')
+              .replace('Saint Charles Elementary School', 'Clarendon');
+            if (nm.length > 15) nm = nm.slice(0, 14) + '…';
+            marks.push({ s: p[0], label: nm, kind: p[2] });
+          }
+        }
+        for (const m of marks) {
+          const pct = Math.max(4, Math.min(96, (m.s / total) * 100));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pin-btn';
+          btn.style.left = pct + '%';
+          btn.style.background = m.kind === 'metro' ? 'rgba(37,99,235,0.92)' : 'rgba(15,23,42,0.82)';
+          btn.textContent = (m.kind === 'metro' ? '🚇 ' : '') + m.label;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (state === 'waiting_key') return;
+            warpToMeter(Math.max(0, m.s - 30));
+          });
+          scrubberPins.appendChild(btn);
+        }
+      }
+
+      function findNearestLabel(s) {
+        let best = route.title, bd = 9999;
+        for (const p of route.pois) { const d = Math.abs(p[0] - s); if (d < bd) { bd = d; best = p[1]; } }
+        for (const it of route.intersections) { const d = Math.abs(it[0] - s); if (d < bd) { bd = d; best = it[1]; } }
+        return best;
+      }
+
+      function showPoiToast(text) {
+        poiToast.textContent = text;
+        poiToast.style.opacity = '1';
+        toastTimer = 2.8;
+      }
+
+      function placeRunnerSafelyAt(targetS) {
+        sMeters = Math.max(0, Math.min(route.totalLen - 80, targetS));
+        runStartS = sMeters;
+        bonusMeters = 0;
+        speedMps = 19.0;
+        popups = [];
+        for (const v of vehicles) { v.s = v.initS; v.landed = false; }
+        for (const sp of spans) {
+          sp.topBounce = 0; sp.topBounceV = 0; sp.botBounce = 0; sp.botBounceV = 0;
+          sp.transformerCleared = false;
+          if (sp.bird) sp.bird.cleared = false;
+          if (sp.s2 >= sMeters - 10 && sp.s1 <= sMeters + 36) sp.topExists = true;
+        }
+        const first = spans.find(sp => sMeters >= sp.s1 && sMeters <= sp.s2);
+        runner.y = first ? wireYAt(first, 'top', sMeters) : TOP_WIRE_Y;
+        runner.vy = 0;
+        runner.onGround = true;
+        runner.groundType = 'top';
+        runner.jumpsLeft = 2;
+        runner.coyoteTimer = 0;
+        runner.jumpBuffer = 0;
+        runner.dropThroughTimer = 0;
+        runner.scarfHist = [];
+        camSnap = true;
+        lastToastPoi = '';
+        updateHudText();
+      }
+
+      function warpToMeter(targetS) {
+        initAudio();
+        placeRunnerSafelyAt(targetS);
+        state = 'playing';
+        overlayStart.classList.add('hidden');
+        overlayOver.classList.add('hidden');
+        showPoiToast(`📍 3D 이동: ${findNearestLabel(sMeters)}`);
+      }
+
+      function startGame(fromS = 0) {
+        if (state === 'waiting_key') return;
+        initAudio();
+        placeRunnerSafelyAt(fromS);
+        state = 'playing';
+        overlayStart.classList.add('hidden');
+        overlayOver.classList.add('hidden');
+      }
+
+      function triggerJump() {
+        if (state === 'waiting_key') return;
+        initAudio();
+        if (state === 'ready' || state === 'over' || state === 'win') { startGame(0); return; }
+        runner.jumpBuffer = 0.13;
+      }
+
+      function executeJump() {
+        if (runner.onGround || runner.coyoteTimer > 0) {
+          runner.vy = JUMP_VEL;
+          runner.onGround = false;
+          runner.coyoteTimer = 0;
+          runner.jumpsLeft = 1;
+          runner.jumpBuffer = 0;
+          playTone('jump');
+        } else if (runner.jumpsLeft > 0) {
+          runner.vy = DOUBLE_JUMP_VEL;
+          runner.jumpsLeft = 0;
+          runner.jumpBuffer = 0;
+          playTone('double');
+        }
+      }
+
+      function triggerDrop() {
+        if (state !== 'playing') return;
+        initAudio();
+        if (runner.onGround && runner.groundType === 'top') {
+          runner.dropThroughTimer = 0.24;
+          runner.onGround = false;
+          runner.vy = -3.4;
+          runner.jumpsLeft = 1;
+        } else if (!runner.onGround) {
+          runner.vy = Math.min(runner.vy, -12.0);
+        }
+      }
+
+      function endRun(reason, isWin = false) {
+        if (state === 'over' || state === 'win') return;
+        state = isWin ? 'win' : 'over';
+        playTone(isWin ? 'win' : 'over');
+        const runDist = Math.max(0, (sMeters - runStartS) + bonusMeters);
+        saveBest(runDist);
+        updateHudText();
+        overReason.textContent = reason;
+        overReason.style.color = isWin ? '#86efac' : '#fca5a5';
+        overLoc.textContent = `위치: Fairfax Drive · ${findNearestLabel(sMeters)} (${Math.round(sMeters)}m)`;
+        overDist.textContent = formatDist(runDist);
+        overBest.textContent = formatDist(getBest());
+        btnRetryHere.classList.toggle('hidden', isWin);
+        overlayOver.classList.remove('hidden');
+      }
+
+      function formatDist(m) {
+        return m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.floor(m) + ' m';
+      }
+
+      function updateHudText() {
+        hudDist.textContent = `${formatDist(sMeters)} / ${(route.totalLen / 1000).toFixed(1)} km`;
+        hudSpeed.textContent = Math.round(speedMps * 3.6) + ' km/h';
+        const nextIt = route.intersections.find(it => it[0] > sMeters + 5);
+        if (nextIt) {
+          gpsNext.textContent = `Next: ${nextIt[1]} (${Math.round(nextIt[0] - sMeters)}m)`;
+        } else {
+          gpsNext.textContent = 'Approaching Clarendon Finish!';
+        }
+        const pct = Math.max(0, Math.min(100, (sMeters / route.totalLen) * 100));
+        scrubberFill.style.width = pct + '%';
+        scrubberCar.style.left = pct + '%';
+      }
+
+      // --- Physics Loop ---
+      function updateGame(dt) {
+        timeSec += dt;
+        if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) poiToast.style.opacity = '0'; }
+
+        for (const sp of spans) {
+          if (sp.s2 < sMeters - 30 || sp.s1 > sMeters + 120) continue;
+          sp.topBounceV += (-160 * sp.topBounce - 9 * sp.topBounceV) * dt;
+          sp.topBounce += sp.topBounceV * dt;
+          sp.botBounceV += (-160 * sp.botBounce - 9 * sp.botBounceV) * dt;
+          sp.botBounce += sp.botBounceV * dt;
+        }
+
+        if (state === 'ready') {
+          sMeters = (sMeters + 8.5 * dt) % Math.max(120, route.totalLen - 120);
+          const sp = spans.find(s => sMeters >= s.s1 && sMeters <= s.s2);
+          runner.y = (sp && sp.topExists) ? wireYAt(sp, 'top', sMeters) : TOP_WIRE_Y;
+          runner.runPhase += dt * 11;
+          updateHudText();
+          return;
+        }
+        if (state !== 'playing') return;
+
+        speedMps = Math.min(30.0, speedMps + 0.14 * dt);
+        sMeters += speedMps * dt;
+
+        if (sMeters >= route.totalLen - 14) {
+          endRun('🎉 Fairfax Drive 전 구간 완주!', true);
+          return;
+        }
+
+        for (const p of route.pois) {
+          if (Math.abs(p[0] - sMeters) < 16 && lastToastPoi !== p[1]) {
+            lastToastPoi = p[1];
+            showPoiToast(`${p[2] === 'metro' ? '🚇' : '📍'} ${p[1]}`);
+            break;
+          }
+        }
+
+        for (const v of vehicles) {
+          if (Math.abs(v.s - sMeters) < 85) v.s += v.relSpeed * dt;
+        }
+
+        if (runner.coyoteTimer > 0) runner.coyoteTimer -= dt;
+        if (runner.dropThroughTimer > 0) runner.dropThroughTimer -= dt;
+        if (runner.jumpBuffer > 0) {
+          runner.jumpBuffer -= dt;
+          executeJump();
+        }
+
+        const prevY = runner.y;
+        runner.vy -= GRAVITY * dt;
+        runner.y += runner.vy * dt;
+
+        const curSp = spans.find(sp => sMeters >= sp.s1 && sMeters <= sp.s2);
+        let landed = false;
+
+        if (curSp && runner.vy <= 0) {
+          const lanes = [];
+          if (curSp.topExists && runner.dropThroughTimer <= 0) lanes.push('top');
+          if (curSp.botExists) lanes.push('bot');
+          for (const lane of lanes) {
+            const wy = wireYAt(curSp, lane, sMeters);
+            const snap = (runner.onGround && runner.groundType === lane) ? 0.9 : 0.6;
+            if (prevY >= wy - snap && runner.y <= wy + 0.35) {
+              const impact = -runner.vy;
+              runner.y = wy;
+              runner.vy = 0;
+              if (!runner.onGround && impact > 2.2) {
+                if (lane === 'top') curSp.topBounceV += Math.min(5.2, impact * 0.42);
+                else curSp.botBounceV += Math.min(5.2, impact * 0.42);
+                playTone('land');
+              }
+              runner.onGround = true;
+              runner.groundType = lane;
+              runner.jumpsLeft = 2;
+              landed = true;
+              break;
+            }
+          }
+        }
+
+        if (!landed && runner.vy <= 0) {
+          for (const v of vehicles) {
+            if (sMeters >= v.s - 0.6 && sMeters <= v.s + v.len + 0.6) {
+              const roofY = v.h + 0.14;
+              if (prevY >= roofY - 0.7 && runner.y <= roofY + 0.35) {
+                runner.y = roofY;
+                runner.vy = 0;
+                if (!runner.onGround) {
+                  playTone('bonus');
+                  if (!v.landed) {
+                    v.landed = true;
+                    bonusMeters += 15;
+                    popups.push({
+                      text: v.kind === 'bus' ? 'ART 버스 환승! +15m' : '트럭 환승! +15m',
+                      s: sMeters, y: roofY + 2.4, life: 1.0, maxLife: 1.0, color: '#38bdf8'
+                    });
+                  }
+                }
+                runner.onGround = true;
+                runner.groundType = 'vehicle';
+                runner.jumpsLeft = 2;
+                landed = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (!landed) {
+          if (runner.onGround) { runner.onGround = false; runner.coyoteTimer = 0.10; }
+        } else {
+          runner.runPhase += dt * (speedMps * 0.62);
+        }
+
+        if (curSp) {
+          if (curSp.hasTransformer) {
+            const ts = curSp.s2 - 0.9;
+            if (Math.abs(sMeters - ts) < 0.85 && runner.y < BOT_WIRE_Y + 1.05 && runner.y + 1.5 > BOT_WIRE_Y - 0.5) {
+              endRun('변압기에 감전되었습니다! ⚡');
+              return;
+            }
+            if (!curSp.transformerCleared && sMeters > ts + 1.6) {
+              curSp.transformerCleared = true;
+              if (Math.abs(runner.y - BOT_WIRE_Y) < 3.6) {
+                bonusMeters += 10;
+                popups.push({ text: '감전 회피! +10m', s: sMeters, y: runner.y + 2.2, life: 1.0, maxLife: 1.0, color: '#fde047' });
+                playTone('bonus');
+              }
+            }
+          }
+          if (curSp.bird) {
+            const bs = curSp.s1 + curSp.len * curSp.bird.t;
+            const by = wireYAt(curSp, curSp.bird.lane, bs) + 0.35;
+            if (Math.abs(sMeters - bs) < 0.85 && Math.abs((runner.y + 0.7) - by) < 0.95) {
+              endRun('전선 위 새와 부딪혔습니다! 🐦');
+              return;
+            }
+            if (!curSp.bird.cleared && sMeters > bs + 1.5) {
+              curSp.bird.cleared = true;
+              if (Math.abs(runner.y - by) < 3.2) {
+                bonusMeters += 5;
+                popups.push({ text: '회피! +5m', s: sMeters, y: runner.y + 2.1, life: 1.0, maxLife: 1.0, color: '#a7f3d0' });
+              }
+            }
+          }
+        }
+
+        if (runner.y < 0.35) {
+          endRun('전선에서 떨어졌습니다!');
+          return;
+        }
+
+        for (const p of popups) { p.y += 2.2 * dt; p.life -= dt; }
+        popups = popups.filter(p => p.life > 0);
+        updateHudText();
+      }
+
+      // --- Update Cesium 3D Entities, Powerlines & Camera ---
+      function updateCesiumScene(dt) {
+        if (!viewer) return;
+        const pt = sampleRouteAt(sMeters);
+        const orient = Cesium.Transforms.headingPitchRollQuaternion(
+          toCartesian(sMeters, POLE_OFFSET_RIGHT, runner.y),
+          new Cesium.HeadingPitchRoll(pt.heading, 0, 0)
+        );
+        const swing = runner.onGround ? Math.sin(runner.runPhase) : 0.75;
+
+        // 1. Runner limbs
+        runnerParts.head.position = toCartesian(sMeters + 0.12, POLE_OFFSET_RIGHT, runner.y + 1.62);
+        runnerParts.torso.position = toCartesian(sMeters, POLE_OFFSET_RIGHT, runner.y + 1.0);
+        runnerParts.torso.orientation = orient;
+        runnerParts.legL.position = toCartesian(sMeters + swing * 0.35, POLE_OFFSET_RIGHT + 0.15, runner.y + 0.35);
+        runnerParts.legL.orientation = orient;
+        runnerParts.legR.position = toCartesian(sMeters - swing * 0.35, POLE_OFFSET_RIGHT - 0.15, runner.y + 0.35);
+        runnerParts.legR.orientation = orient;
+
+        // Scarf trail
+        runner.scarfHist.unshift(toCartesian(sMeters - 0.25, POLE_OFFSET_RIGHT, runner.y + 1.28 + Math.sin(timeSec * 15) * 0.08));
+        if (runner.scarfHist.length > 8) runner.scarfHist.pop();
+
+        // Landing ring indicator
+        let dropY = 0.25;
+        const curSp = spans.find(sp => sMeters >= sp.s1 && sMeters <= sp.s2);
+        if (curSp) {
+          if (curSp.topExists && runner.y >= wireYAt(curSp, 'top', sMeters) - 0.3 && runner.dropThroughTimer <= 0) {
+            dropY = wireYAt(curSp, 'top', sMeters) + 0.05;
+          } else if (curSp.botExists && runner.y >= wireYAt(curSp, 'bot', sMeters) - 0.3) {
+            dropY = wireYAt(curSp, 'bot', sMeters) + 0.05;
+          }
+        }
+        for (const v of vehicles) {
+          if (sMeters >= v.s && sMeters <= v.s + v.len && runner.y >= v.h - 0.3) dropY = Math.max(dropY, v.h + 0.2);
+        }
+        dropRingEntity.position = toCartesian(sMeters, POLE_OFFSET_RIGHT, dropY);
+        dropRingEntity.cylinder.material = (dropY > 0.5 ? Cesium.Color.CYAN : Cesium.Color.RED).withAlpha(0.78);
+
+        // 2. Vehicles
+        for (const ve of vehicleEntities) {
+          const v = ve.v;
+          if (Math.abs(v.s - sMeters) > 220) continue;
+          const mid = v.s + v.len * 0.5;
+          const vpt = sampleRouteAt(mid);
+          const vPos = toCartesian(mid, POLE_OFFSET_RIGHT - 0.5, v.h * 0.5);
+          const vOri = Cesium.Transforms.headingPitchRollQuaternion(vPos, new Cesium.HeadingPitchRoll(vpt.heading, 0, 0));
+          ve.body.position = vPos;
+          ve.body.orientation = vOri;
+          ve.roof.position = toCartesian(mid, POLE_OFFSET_RIGHT - 0.5, v.h + 0.08);
+          ve.roof.orientation = vOri;
+        }
+
+        // 3. Birds
+        for (const be of birdEntities) {
+          if (Math.abs(be.bs - sMeters) > 160) continue;
+          be.ent.position = toCartesian(be.bs, POLE_OFFSET_RIGHT, wireYAt(be.sp, be.sp.bird.lane, be.bs) + 0.36);
+        }
+
+        // 4. Visible 3D Catenary Powerlines + Scarf in PolylineCollection
+        wireCollection.removeAll();
+        const wireMat = Cesium.Material.fromType('Color', { color: Cesium.Color.fromCssColorString('#111827') });
+        for (const sp of spans) {
+          if (sp.s2 < sMeters - 32 || sp.s1 > sMeters + 185) continue;
+          const lanes = [];
+          if (sp.topExists) lanes.push('top');
+          if (sp.botExists) lanes.push('bot');
+          for (const lane of lanes) {
+            const pts = [];
+            for (let k = 0; k <= 10; k++) {
+              const sv = sp.s1 + (sp.len * k) / 10;
+              pts.push(toCartesian(sv, POLE_OFFSET_RIGHT, wireYAt(sp, lane, sv)));
+            }
+            wireCollection.add({ positions: pts, width: 3.0, material: wireMat });
+          }
+        }
+        if (runner.scarfHist.length >= 2) {
+          wireCollection.add({
+            positions: runner.scarfHist,
+            width: 5.5,
+            material: Cesium.Material.fromType('Color', { color: Cesium.Color.fromCssColorString('#fb7185') })
+          });
+        }
+
+        // 5. Smooth 3D Camera (Default = Diagonal 3D 'street'!)
+        const bump = Math.sin(timeSec * 11) * 0.05;
+        let goalEye, goalTgt;
+        if (camMode === 'street') {
+          // Diagonal 3D Boulevard Roadview (Default!)
+          goalEye = toCartesian(Math.max(0, sMeters - 13.5), -1.5, 5.8 + bump);
+          goalTgt = toCartesian(Math.min(route.totalLen, sMeters + 26.0), POLE_OFFSET_RIGHT * 0.72, 6.2);
+        } else if (camMode === 'window') {
+          // Passenger Car Window 3D
+          const aspect = W / Math.max(1, H);
+          const eyeLead = Math.min(5.2, Math.max(2.6, aspect * 2.5));
+          const tgtLead = eyeLead + Math.min(4.8, Math.max(2.0, aspect * 2.2));
+          goalEye = toCartesian(sMeters + eyeLead, -7.2, 4.2 + bump);
+          goalTgt = toCartesian(sMeters + tgtLead, POLE_OFFSET_RIGHT + 1.5, 5.8);
+        } else {
+          // Runner Follow 3D
+          goalEye = toCartesian(Math.max(0, sMeters - 10.5), POLE_OFFSET_RIGHT - 3.0, Math.max(4.6, runner.y + 2.5) + bump);
+          goalTgt = toCartesian(Math.min(route.totalLen, sMeters + 28.0), POLE_OFFSET_RIGHT, 6.5);
+        }
+
+        if (camSnap || !smoothEye) {
+          smoothEye = Cesium.Cartesian3.clone(goalEye);
+          smoothTgt = Cesium.Cartesian3.clone(goalTgt);
+          camSnap = false;
+        } else {
+          const k = Math.min(1, dt * 9.5);
+          Cesium.Cartesian3.lerp(smoothEye, goalEye, k, smoothEye);
+          Cesium.Cartesian3.lerp(smoothTgt, goalTgt, k, smoothTgt);
+        }
+
+        const dir = Cesium.Cartesian3.normalize(
+          Cesium.Cartesian3.subtract(smoothTgt, smoothEye, new Cesium.Cartesian3()),
+          new Cesium.Cartesian3()
+        );
+        const up = Cesium.Cartesian3.normalize(smoothEye, new Cesium.Cartesian3());
+        viewer.camera.setView({
+          destination: smoothEye,
+          orientation: { direction: dir, up }
+        });
+      }
+
+      // --- 2D Projected Street Signs, Metro Badges & Popups ---
+      function drawHudOverlay() {
+        hctx.clearRect(0, 0, W, H);
+        if (!viewer) return;
+
+        // Projected real Fairfax Drive intersection signs
+        for (const sp of spans) {
+          if (!sp.inter) continue;
+          const ds = sp.inter[0] - sMeters;
+          if (ds < -6 || ds > 135) continue;
+          const worldPos = toCartesian(sp.inter[0], POLE_OFFSET_RIGHT - 4.0, 8.2);
+          const win = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, worldPos);
+          if (!win || win.x < -60 || win.x > W + 60 || win.y < -30 || win.y > H + 30) continue;
+          const scale = Math.max(0.6, Math.min(1.1, 32 / Math.max(12, ds + 14)));
+          hctx.save();
+          hctx.translate(win.x, win.y);
+          hctx.scale(scale, scale);
+          const txt = sp.inter[1];
+          hctx.font = 'bold 12px sans-serif';
+          const tw = Math.max(70, hctx.measureText(txt).width + 18);
+          hctx.fillStyle = 'rgba(22, 101, 52, 0.94)';
+          hctx.fillRect(-tw * 0.5, -12, tw, 22);
+          hctx.strokeStyle = '#fff';
+          hctx.lineWidth = 1.4;
+          hctx.strokeRect(-tw * 0.5 + 1.5, -10.5, tw - 3, 19);
+          hctx.fillStyle = '#fff';
+          hctx.textAlign = 'center';
+          hctx.fillText(txt, 0, 3);
+          hctx.restore();
+        }
+
+        // Projected Metro & Landmark labels
+        for (const p of route.pois) {
+          const ds = p[0] - sMeters;
+          if (ds < -8 || ds > 145) continue;
+          const worldPos = toCartesian(p[0], POLE_OFFSET_RIGHT + 6.0, p[2] === 'metro' ? 11.0 : 18.0);
+          const win = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, worldPos);
+          if (!win || win.x < 30 || win.x > W - 30 || win.y < 25 || win.y > H - 40) continue;
+          const txt = (p[2] === 'metro' ? '🚇 ' : '📍 ') + p[1].slice(0, 22);
+          hctx.font = 'bold 11px sans-serif';
+          const tw = hctx.measureText(txt).width + 12;
+          hctx.fillStyle = p[2] === 'metro' ? 'rgba(30, 58, 138, 0.88)' : 'rgba(15, 23, 42, 0.82)';
+          hctx.fillRect(win.x - tw * 0.5, win.y - 10, tw, 18);
+          hctx.fillStyle = '#fef08a';
+          hctx.textAlign = 'center';
+          hctx.fillText(txt, win.x, win.y + 3);
+        }
+
+        // Floating bonus popups
+        hctx.font = 'bold 14px sans-serif';
+        hctx.textAlign = 'center';
+        for (const pop of popups) {
+          const wp = toCartesian(pop.s, POLE_OFFSET_RIGHT, pop.y);
+          const win = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, wp);
+          if (!win) continue;
+          hctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+          hctx.fillStyle = pop.color;
+          hctx.fillText(pop.text, win.x, win.y);
+        }
+        hctx.globalAlpha = 1;
+
+        // Car Window interior frame only in 'window' mode
+        if (camMode === 'window') {
+          hctx.fillStyle = '#09090b';
+          hctx.fillRect(0, 0, W, 10);
+          hctx.fillRect(0, H - 14, W, 14);
+          hctx.beginPath(); hctx.moveTo(0, 0); hctx.lineTo(20, 0); hctx.lineTo(10, H); hctx.lineTo(0, H); hctx.closePath(); hctx.fill();
+          hctx.beginPath(); hctx.moveTo(W, 0); hctx.lineTo(W - 26, 0); hctx.lineTo(W - 12, H); hctx.lineTo(W, H); hctx.closePath(); hctx.fill();
+        }
+      }
+
+      // --- UI & Input Wiring ---
+      function setCamMode(mode) {
+        camMode = mode;
+        camBtns.forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
+      }
+      camBtns.forEach(b => b.addEventListener('click', () => setCamMode(b.dataset.cam)));
+
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement === inputKey) return;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault(); triggerJump();
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          e.preventDefault(); triggerDrop();
+        } else if (e.code === 'KeyC') {
+          e.preventDefault();
+          const order = ['street', 'window', 'chase'];
+          setCamMode(order[(order.indexOf(camMode) + 1) % order.length]);
+        } else if (e.code === 'KeyR' && (state === 'over' || state === 'win')) {
+          e.preventDefault(); startGame(0);
+        }
+      });
+
+      document.getElementById('cesiumContainer').addEventListener('pointerdown', (e) => {
+        if (state === 'playing' || state === 'ready') {
+          e.preventDefault();
+          triggerJump();
+        }
+      });
+      btnStart.addEventListener('click', (e) => { e.stopPropagation(); startGame(0); });
+      btnRestart.addEventListener('click', (e) => { e.stopPropagation(); startGame(0); });
+      btnRetryHere.addEventListener('click', (e) => { e.stopPropagation(); startGame(Math.max(0, sMeters - 28)); });
+      btnJump.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerJump(); });
+      btnDrop.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerDrop(); });
+
+      scrubber.addEventListener('click', (e) => {
+        if (state === 'waiting_key' || !route) return;
+        const rect = scrubber.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        warpToMeter(frac * (route.totalLen - 120));
+      });
+
+      btnSound.addEventListener('click', () => {
+        soundOn = !soundOn;
+        btnSound.textContent = soundOn ? '🔊' : '🔇';
+        if (soundOn) initAudio();
+      });
+
+      btnAutocal.addEventListener('click', () => autoCalibrateElevation(false));
+      altSlider.addEventListener('input', () => {
+        altOffset = parseFloat(altSlider.value) || 0;
+        altReadout.textContent = (altOffset >= 0 ? '+' : '') + altOffset.toFixed(1) + 'm';
+        rebuildStaticPoles();
+      });
+
+      btnKey.addEventListener('click', () => {
+        overlayKey.classList.remove('hidden');
+        inputKey.focus();
+      });
+
+      btnLoadKey.addEventListener('click', () => {
+        const k = inputKey.value.trim();
+        if (!k) { keyErr.textContent = 'Google Maps Platform API 키를 입력해 주세요.'; return; }
+        loadGoogle3DTiles(k);
+      });
+      inputKey.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') btnLoadKey.click();
+      });
+
+      // --- Boot: Load Fairfax Route Data & Check Saved/URL API Key ---
+      (async () => {
+        const resp = await fetch('./data/fairfax_route.json');
+        route = await resp.json();
+        buildScrubber();
+
+        const params = new URLSearchParams(window.location.search);
+        const urlKey = params.get('key');
+        let savedKey = '';
+        try { savedKey = localStorage.getItem('plr_gmaps_key') || ''; } catch (_) {}
+        const initKey = (urlKey || savedKey || '').trim();
+        if (initKey) {
+          inputKey.value = initKey;
+          loadGoogle3DTiles(initKey);
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>
