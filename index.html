@@ -9,8 +9,8 @@
   </script>
   <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
   <link href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
-  <script src="./js/route-loader.js"></script>
-  <script src="./js/stickman-kit.js"></script>
+  <script src="./js/route-loader.js?v=20261230c"></script>
+  <script src="./js/stickman-kit.js?v=20261230c"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -914,9 +914,13 @@
               const dt = Math.min(0.05, (now - lastTs) / 1000);
               lastTs = now;
               if (state !== 'waiting_key' && route) {
-                updateGame(dt);
-                updateCesiumScene(dt);
-                drawHudOverlay();
+                try {
+                  updateGame(dt);
+                  updateCesiumScene(dt);
+                  drawHudOverlay();
+                } catch (err) {
+                  console.error('Frame error:', err);
+                }
               }
             });
           }
